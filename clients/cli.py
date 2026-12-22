@@ -98,15 +98,11 @@ async def provision(client, args):
             if requested is not None and requested != supported:
                 flag = field.replace("_", "-")
                 raise CloudError(f"GPU phones require --{flag} {supported}")
-        if duration is None:
-            duration = 3600
-        limit = offer["max_duration_seconds"]
-        if duration > limit:
-            raise CloudError(f"GPU phones allow up to {limit} seconds including queue and startup")
         rate = offer["micro_usd_per_minute"]
         settings["performance_class"] = GPU_CLASS
         settings["expected_rate_micro_usd_per_minute"] = rate
-        print(f"GPU phone at ${rate / 1_000_000:.6f} USD per active minute, {duration}s lease limit.", file=sys.stderr)
+        term = f"{duration}s lease limit" if duration is not None else "billed until release"
+        print(f"GPU phone at ${rate / 1_000_000:.6f} USD per active minute, {term}.", file=sys.stderr)
     if duration is not None:
         settings["max_duration_seconds"] = duration
 
@@ -235,7 +231,7 @@ def parser():
         item.add_argument("--performance-class", choices=["standard", GPU_CLASS], default="standard",
                           help="Select a standard device or a GPU phone at the rate in adc device-options")
         item.add_argument("--max-duration-seconds", type=int,
-                          help="Lease limit including queue and startup (GPU default 3600, maximum 7200)")
+                          help="Optional lease limit including queue and startup (no expiry by default)")
         item.add_argument("--form-factor", choices=["phone", "tv"], help="Device form factor from adc device-options")
         item.add_argument("--api-level", type=int, help="Android API level from adc device-options")
         item.add_argument("--width", type=int, help="Display width in pixels")

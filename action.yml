@@ -35,7 +35,7 @@ inputs:
     description: Choose standard or gpu-accelerated. GPU phones have a separate per-minute rate.
     default: standard
   max-duration-seconds:
-    description: Lease limit including queue and startup. GPU leases default to 3600 seconds and allow up to 7200.
+    description: Optional lease limit including queue and startup. By default the phone runs until the command exits.
     required: false
   provision-timeout-seconds:
     description: Maximum provisioning wait in seconds. Defaults to 600 for standard devices and 1800 for GPU phones.

@@ -15,7 +15,7 @@ GPU = ["--performance-class", "gpu-accelerated"]
 OFFER = {
     "performance_class": "gpu-accelerated", "form_factor": "phone", "architecture": "arm64",
     "api_level": 35, "width": 720, "height": 1600, "dpi": 320,
-    "micro_usd_per_minute": 21380, "max_duration_seconds": 7200,
+    "micro_usd_per_minute": 21380,
 }
 
 
@@ -56,12 +56,13 @@ class BookingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(body["idempotency_key"], "job")
         self.assertEqual(body["expected_rate_micro_usd_per_minute"], 21380)
         self.assertEqual(body["performance_class"], "gpu-accelerated")
-        self.assertEqual(body["max_duration_seconds"], 3600)
+        self.assertNotIn("max_duration_seconds", body)
         output = self.stdout.getvalue()
         decoded = json.loads(output)
         self.assertEqual(decoded, self.lease)
         message = self.stderr.getvalue()
         self.assertIn("$0.021380", message)
+        self.assertIn("billed until release", message)
 
     async def test_standard_skips_discovery_and_omits_gpu_fields(self):
         args = self.parser.parse_args(["provision", "--performance-class", "standard"])
@@ -83,7 +84,7 @@ class BookingTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_bad_profile_or_deadline_does_not_book(self):
         for option in (["--architecture", "amd64"], ["--form-factor", "tv"],
-                       ["--max-duration-seconds", "0"], ["--max-duration-seconds", "7201"]):
+                       ["--max-duration-seconds", "0"], ["--max-duration-seconds", "-1"]):
             args = self.parser.parse_args(["provision", *GPU, *option])
             with self.assertRaises(CloudError):
                 await cli.provision(self.client, args)
@@ -100,12 +101,12 @@ class BookingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(methods, ["GET", "POST"])
 
     async def test_run_releases_after_timeout_and_preserves_lease_duration(self):
-        args = self.parser.parse_args(["run", *GPU, "--timeout", "0", "--max-duration-seconds", "7200", "--", "true"])
+        args = self.parser.parse_args(["run", *GPU, "--timeout", "0", "--max-duration-seconds", "86400", "--", "true"])
         with self.assertRaisesRegex(CloudError, "timed out"):
             await cli.run_command(self.client, args)
         _, post, release = self.requests
         body = json.loads(post.content)
-        self.assertEqual(body["max_duration_seconds"], 7200)
+        self.assertEqual(body["max_duration_seconds"], 86400)
         self.assertEqual(release.method, "DELETE")
         self.assertEqual(release.url.path, "/v2/leases/test")
 

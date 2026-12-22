@@ -42,12 +42,14 @@ Use `--performance-class gpu-accelerated` to book an ARM64 Android 15 phone with
 ```sh
 adc device-options
 adc run --performance-class gpu-accelerated -- adb shell wm size
-adc provision --performance-class gpu-accelerated --max-duration-seconds 1800 --wait
+adc provision --performance-class gpu-accelerated --wait
 ```
 
 GPU phones have a separate rate, even for workspaces with free standard devices. The CLI reads the current price from `adc device-options`, prints it to stderr and sends the quote with your request. A price change stops the booking. Only active seconds count towards usage.
 
-The GPU lease limit defaults to 3,600 seconds and can be set up to 7,200 seconds with `--max-duration-seconds`. Queue and startup time count towards that limit. The `--timeout` flag controls how long `adc run` or `adc provision --wait` waits for a device, with defaults of 600 seconds for standard devices and 1,800 seconds for GPU phones.
+By default, GPU phones stay active and billable until you release them, even if you disconnect from ADB. To set your own deadline, pass `--max-duration-seconds`. The countdown starts when you book, including queue and startup time.
+
+The `--timeout` flag only controls how long `adc run` or `adc provision --wait` waits for a device to become ready. It defaults to 600 seconds for standard devices and 1,800 seconds for GPU phones.
 
 `adc run` releases the phone when the command exits. For a phone booked with `adc provision`, run `adc release LEASE_ID` as soon as you finish.
 
@@ -72,7 +74,7 @@ Use `adc connect LEASE_ID --adb-burst` to opt in without opening a mirror. Run c
 Give the runner access to `adb` and store your Cloud Devices API key as the `ADC_API_KEY` repository secret. Add this step to your workflow.
 
 ```yaml
-- uses: callstackincubator/adc@v0.6.0
+- uses: callstackincubator/adc@v0.6.1
   with:
     api-key: ${{ secrets.ADC_API_KEY }}
     api-level: '35'
@@ -84,14 +86,13 @@ Give the runner access to `adb` and store your Cloud Devices API key as the `ADC
 
 The action uses the same CLI and releases the device when the command exits. Set `form-factor: tv` for Android TV and `architecture: arm64` or `architecture: amd64` to require a CPU architecture. Each device setting is optional. Use `api-url` to select a different API environment.
 
-To run on a GPU phone, select the performance class explicitly. Use `max-duration-seconds` for the lease limit and `provision-timeout-seconds` for the wait.
+To run on a GPU phone, select the performance class explicitly. Set `max-duration-seconds` only if you want an expiry. Use `provision-timeout-seconds` for the wait.
 
 ```yaml
-- uses: callstackincubator/adc@v0.6.0
+- uses: callstackincubator/adc@v0.6.1
   with:
     api-key: ${{ secrets.ADC_API_KEY }}
     performance-class: gpu-accelerated
-    max-duration-seconds: '3600'
     command: adb shell wm size
 ```
 
@@ -108,7 +109,7 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and create
         "--python",
         "3.12",
         "--from",
-        "agent-device-cloud-cli[mcp] @ git+https://github.com/callstackincubator/adc.git@v0.6.0",
+        "agent-device-cloud-cli[mcp] @ git+https://github.com/callstackincubator/adc.git@v0.6.1",
         "adc-mcp"
       ],
       "env": {
