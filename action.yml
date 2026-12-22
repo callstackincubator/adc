@@ -31,9 +31,15 @@ inputs:
   architecture:
     description: Optional CPU architecture the device must have (arm64 or amd64); any architecture by default
     required: false
+  performance-class:
+    description: Choose standard or gpu-accelerated. GPU phones have a separate per-minute rate.
+    default: standard
+  max-duration-seconds:
+    description: Lease limit including queue and startup. GPU leases default to 3600 seconds and allow up to 7200.
+    required: false
   provision-timeout-seconds:
-    description: Maximum wait for a newly bootstrapped cloud device
-    default: '600'
+    description: Maximum provisioning wait in seconds. Defaults to 600 for standard devices and 1800 for GPU phones.
+    required: false
 runs:
   using: composite
   steps:
@@ -58,10 +64,18 @@ runs:
         ADC_HEIGHT: ${{ inputs.height }}
         ADC_DPI: ${{ inputs.dpi }}
         ADC_ARCHITECTURE: ${{ inputs.architecture }}
+        ADC_PERFORMANCE_CLASS: ${{ inputs.performance-class }}
+        ADC_MAX_DURATION: ${{ inputs.max-duration-seconds }}
         ADC_TIMEOUT: ${{ inputs.provision-timeout-seconds }}
       run: |
         command -v adb >/dev/null || { echo 'Install Android platform-tools before using this action.' >&2; exit 1; }
-        adc_args=(--name "$ADC_NAME" --purpose ci --timeout "$ADC_TIMEOUT")
+        adc_args=(--name "$ADC_NAME" --purpose ci --performance-class="$ADC_PERFORMANCE_CLASS")
+        if [[ -n "$ADC_MAX_DURATION" ]]; then
+          adc_args+=(--max-duration-seconds="$ADC_MAX_DURATION")
+        fi
+        if [[ -n "$ADC_TIMEOUT" ]]; then
+          adc_args+=(--timeout="$ADC_TIMEOUT")
+        fi
         if [[ -n "$ADC_FORM_FACTOR" ]]; then
           adc_args+=(--form-factor="$ADC_FORM_FACTOR")
         fi

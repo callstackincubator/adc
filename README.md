@@ -5,7 +5,7 @@ Use Cloud Devices from your terminal, GitHub Actions, or an MCP client.
 ## Homebrew
 
 ```sh
-brew tap margelo/adc https://github.com/margelo/adc.git
+brew tap margelo/adc https://github.com/callstackincubator/adc.git
 brew install margelo/adc/adc
 ```
 
@@ -29,11 +29,27 @@ adc provision --form-factor tv --wait
 adc run --name layout --api-level 35 --width 1080 --height 1920 --dpi 400 -- adb shell wm size
 ```
 
-A lease gets any available device by default. Pass `--architecture arm64` or `--architecture amd64` when the app only ships native code for one CPU architecture. The lease then waits for a device on a matching server and never starts on another one.
+A standard lease can use either CPU architecture by default. Pass `--architecture arm64` or `--architecture amd64` when the app only ships native code for one CPU architecture. The lease then waits for a device on a matching server and never starts on another one.
 
 ```sh
 adc run --name perf --architecture arm64 -- adb shell getprop ro.product.cpu.abi
 ```
+
+### GPU phones
+
+Use `--performance-class gpu-accelerated` to book an ARM64 Android 15 phone with NVIDIA graphics. These phones use API 35 and a 720 × 1600 display at 320 dpi. Omit the flag for a standard device.
+
+```sh
+adc device-options
+adc run --performance-class gpu-accelerated -- adb shell wm size
+adc provision --performance-class gpu-accelerated --max-duration-seconds 1800 --wait
+```
+
+GPU phones have a separate rate, even for workspaces with free standard devices. The CLI reads the current price from `adc device-options`, prints it to stderr and sends the quote with your request. A price change stops the booking. Only active seconds count towards usage.
+
+The GPU lease limit defaults to 3,600 seconds and can be set up to 7,200 seconds with `--max-duration-seconds`. Queue and startup time count towards that limit. The `--timeout` flag controls how long `adc run` or `adc provision --wait` waits for a device, with defaults of 600 seconds for standard devices and 1,800 seconds for GPU phones.
+
+`adc run` releases the phone when the command exits. For a phone booked with `adc provision`, run `adc release LEASE_ID` as soon as you finish.
 
 ### Mirror a leased device
 
@@ -56,7 +72,7 @@ Use `adc connect LEASE_ID --adb-burst` to opt in without opening a mirror. Run c
 Give the runner access to `adb` and store your Cloud Devices API key as the `ADC_API_KEY` repository secret. Add this step to your workflow.
 
 ```yaml
-- uses: margelo/adc@v0.5.1
+- uses: callstackincubator/adc@v0.6.0
   with:
     api-key: ${{ secrets.ADC_API_KEY }}
     api-level: '35'
@@ -67,6 +83,17 @@ Give the runner access to `adb` and store your Cloud Devices API key as the `ADC
 ```
 
 The action uses the same CLI and releases the device when the command exits. Set `form-factor: tv` for Android TV and `architecture: arm64` or `architecture: amd64` to require a CPU architecture. Each device setting is optional. Use `api-url` to select a different API environment.
+
+To run on a GPU phone, select the performance class explicitly. Use `max-duration-seconds` for the lease limit and `provision-timeout-seconds` for the wait.
+
+```yaml
+- uses: callstackincubator/adc@v0.6.0
+  with:
+    api-key: ${{ secrets.ADC_API_KEY }}
+    performance-class: gpu-accelerated
+    max-duration-seconds: '3600'
+    command: adb shell wm size
+```
 
 ## MCP
 
@@ -81,7 +108,7 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and create
         "--python",
         "3.12",
         "--from",
-        "agent-device-cloud-cli[mcp] @ git+https://github.com/margelo/adc.git@v0.5.1",
+        "agent-device-cloud-cli[mcp] @ git+https://github.com/callstackincubator/adc.git@v0.6.0",
         "adc-mcp"
       ],
       "env": {

@@ -13,6 +13,7 @@ from clients.credentials import CredentialError, load_credentials
 DEFAULT_API_URL = "https://api.agentdevicecloud.xyz"
 FormFactor = Literal["phone", "tv"]
 Architecture = Literal["arm64", "amd64"]
+GPU_CLASS = "gpu-accelerated"
 
 
 class CloudError(RuntimeError):
@@ -83,11 +84,32 @@ class CloudClient:
             raise CloudError(f"API {response.status_code}: {detail}")
         return response.json()
 
+    async def gpu_offer(self):
+        options = await self.request("GET", "/v1/device-options")
+        profiles = options.get("performance_classes", [])
+        if not isinstance(profiles, list):
+            raise CloudError("Invalid performance classes in adc device-options")
+        offers = [p for p in profiles if isinstance(p, dict) and p.get("performance_class") == GPU_CLASS]
+        if len(offers) != 1:
+            raise CloudError("GPU phones are unavailable for this workspace. Check adc device-options.")
+        offer = offers[0]
+        if offer.get("form_factor") != "phone":
+            raise CloudError("Expected a GPU phone in adc device-options")
+        rate = offer.get("micro_usd_per_minute")
+        if type(rate) is not int or rate <= 0:
+            raise CloudError("GPU pricing is unavailable. Try again before booking.")
+        limit = offer.get("max_duration_seconds")
+        if type(limit) is not int or limit <= 0:
+            raise CloudError("Missing GPU lease duration limit")
+        return offer
+
     async def provision(
         self, name: str, purpose: str, idempotency_key: str | None = None,
         *, api_level: int | None = None, width: int | None = None,
         height: int | None = None, dpi: int | None = None,
         form_factor: FormFactor | None = None, architecture: Architecture | None = None,
+        performance_class: Literal["standard", "gpu-accelerated"] | None = None,
+        max_duration_seconds: int | None = None, expected_rate_micro_usd_per_minute: int | None = None,
     ):
         if idempotency_key is None:
             identifier = uuid.uuid4()
@@ -95,7 +117,9 @@ class CloudClient:
         body = {"name": name, "purpose": purpose, "idempotency_key": idempotency_key}
         device_options = {
             "form_factor": form_factor, "api_level": api_level, "width": width, "height": height, "dpi": dpi,
-            "architecture": architecture,
+            "architecture": architecture, "performance_class": performance_class,
+            "max_duration_seconds": max_duration_seconds,
+            "expected_rate_micro_usd_per_minute": expected_rate_micro_usd_per_minute,
         }
         for key, value in device_options.items():
             if value is not None:
