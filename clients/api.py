@@ -98,9 +98,6 @@ class CloudClient:
         rate = offer.get("micro_usd_per_minute")
         if type(rate) is not int or rate <= 0:
             raise CloudError("GPU pricing is unavailable. Try again before booking.")
-        limit = offer.get("max_duration_seconds")
-        if type(limit) is not int or limit <= 0:
-            raise CloudError("Missing GPU lease duration limit")
         return offer
 
     async def provision(
