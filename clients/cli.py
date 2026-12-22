@@ -8,7 +8,7 @@ import sys
 from contextlib import suppress
 
 from clients.adb import adb, adb_environment, connect_adb
-from clients.api import CloudClient, CloudError, configured_api_url
+from clients.api import GPU_CLASS, CloudClient, CloudError, configured_api_url
 from clients.connections import connect_device, disconnect_device
 from clients.credentials import CredentialError, load_credentials, remove_credentials
 from clients.login import browser_login, revoke_credentials
@@ -60,7 +60,8 @@ async def mirror_device(client, lease_id, full_resolution):
 
 async def run_on_device(client, args, lease, command):
     lease_id = lease["id"]
-    await client.wait_active(lease, args.timeout)
+    timeout = provision_timeout(args)
+    await client.wait_active(lease, timeout)
     async with AdbRelay(client, lease_id, booking_name=args.name) as relay, adb_environment(args.adb_burst) as adb_env:
         try:
             connected = await connect_adb(relay.serial, env=adb_env)
@@ -76,17 +77,43 @@ async def run_on_device(client, args, lease, command):
                     await adb("disconnect", relay.serial)
 
 
-async def run_command(client, args):
-    command = args.command
-    if command and command[0] == "--":
-        command = command[1:]
-    if not command:
-        raise CloudError("Provide a command after --")
-    provisioning = client.provision(
-        args.name, args.purpose,
-        form_factor=args.form_factor, api_level=args.api_level, width=args.width, height=args.height, dpi=args.dpi,
-        architecture=args.architecture,
-    )
+def provision_timeout(args):
+    if args.timeout is not None:
+        return args.timeout
+    return 1800 if args.performance_class == GPU_CLASS else 600
+
+
+async def provision(client, args):
+    settings = {
+        "form_factor": args.form_factor, "api_level": args.api_level, "architecture": args.architecture,
+        "width": args.width, "height": args.height, "dpi": args.dpi,
+    }
+    duration = args.max_duration_seconds
+    if duration is not None and duration <= 0:
+        raise CloudError("--max-duration-seconds must be positive")
+    if args.performance_class == GPU_CLASS:
+        offer = await client.gpu_offer()
+        for field, requested in settings.items():
+            supported = offer.get(field)
+            if requested is not None and requested != supported:
+                flag = field.replace("_", "-")
+                raise CloudError(f"GPU phones require --{flag} {supported}")
+        if duration is None:
+            duration = 3600
+        limit = offer["max_duration_seconds"]
+        if duration > limit:
+            raise CloudError(f"GPU phones allow up to {limit} seconds including queue and startup")
+        rate = offer["micro_usd_per_minute"]
+        settings["performance_class"] = GPU_CLASS
+        settings["expected_rate_micro_usd_per_minute"] = rate
+        print(f"GPU phone at ${rate / 1_000_000:.6f} USD per active minute, {duration}s lease limit.", file=sys.stderr)
+    if duration is not None:
+        settings["max_duration_seconds"] = duration
+
+    # Only shield the booking. Cancelling during discovery must never start a paid lease.
+    if args.action == "provision":
+        settings["idempotency_key"] = args.idempotency_key
+    provisioning = client.provision(args.name, args.purpose, **settings)
     request = asyncio.ensure_future(provisioning)
     try:
         lease = await asyncio.shield(request)
@@ -95,6 +122,19 @@ async def run_command(client, args):
         lease = await request
         await client.release(lease["id"])
         raise
+    if args.performance_class == GPU_CLASS and lease.get("performance_class") != GPU_CLASS:
+        await client.release(lease["id"])
+        raise CloudError("ADC returned a different performance class. Released the lease.")
+    return lease
+
+
+async def run_command(client, args):
+    command = args.command
+    if command and command[0] == "--":
+        command = command[1:]
+    if not command:
+        raise CloudError("Provide a command after --")
+    lease = await provision(client, args)
     lease_id = lease["id"]
     running = run_on_device(client, args, lease, command)
     session = asyncio.ensure_future(running)
@@ -140,14 +180,11 @@ async def execute(args):
     client = CloudClient.from_env()
     try:
         if args.action == "provision":
-            lease = await client.provision(
-                args.name, args.purpose, args.idempotency_key,
-                form_factor=args.form_factor, api_level=args.api_level, width=args.width, height=args.height, dpi=args.dpi,
-                architecture=args.architecture,
-            )
+            lease = await provision(client, args)
             if args.wait:
                 try:
-                    lease = await client.wait_active(lease, args.timeout)
+                    timeout = provision_timeout(args)
+                    lease = await client.wait_active(lease, timeout)
                 except BaseException:
                     await client.release(lease["id"])
                     raise
@@ -194,7 +231,11 @@ def parser():
     for item in [provision, run]:
         item.add_argument("--name", default="Android device")
         item.add_argument("--purpose", choices=["development", "ci"], default="ci")
-        item.add_argument("--timeout", type=int, default=600)
+        item.add_argument("--timeout", type=int, help="Provisioning wait in seconds (standard 600, GPU 1800)")
+        item.add_argument("--performance-class", choices=["standard", GPU_CLASS], default="standard",
+                          help="Select a standard device or a GPU phone at the rate in adc device-options")
+        item.add_argument("--max-duration-seconds", type=int,
+                          help="Lease limit including queue and startup (GPU default 3600, maximum 7200)")
         item.add_argument("--form-factor", choices=["phone", "tv"], help="Device form factor from adc device-options")
         item.add_argument("--api-level", type=int, help="Android API level from adc device-options")
         item.add_argument("--width", type=int, help="Display width in pixels")
@@ -213,7 +254,7 @@ def parser():
             item.add_argument("--port", type=int, default=0, help="Local ADB port; chooses an available port by default")
             item.add_argument("--adb-burst", action="store_true", help="Use a dedicated local ADB server with Burst mode")
     sub.add_parser("leases")
-    sub.add_parser("device-options", help="List device form factors, Android versions and display settings")
+    sub.add_parser("device-options", help="List device options, performance classes and GPU pricing")
     sub.add_parser("usage")
     return root
 

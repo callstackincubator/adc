@@ -3,9 +3,9 @@ class Adc < Formula
 
   desc "CLI for Margelo Cloud Devices"
   homepage "https://platform.callstack.com"
-  url "https://github.com/margelo/adc/releases/download/v0.5.1/agent-device-cloud-cli-0.5.1.tar.gz"
-  sha256 "4f2c3c3d83ad0b434e11908bc78c346f347b094f16bcf911ae44fcb47f3a456d"
-  version "0.5.1"
+  url "https://github.com/callstackincubator/adc/releases/download/v0.6.0/agent-device-cloud-cli-0.6.0.tar.gz"
+  sha256 "b4bd776c4ca203731aac5a14375f78d7618501d5c8190b724c3411e96528f0e9"
+  version "0.6.0"
 
   depends_on "python@3.14"
 
@@ -15,8 +15,8 @@ class Adc < Formula
   end
 
   resource "certifi" do
-    url "https://files.pythonhosted.org/packages/32/d1/a3652fe2c19134d0d15922177821d863cbd7e842d53a21bbe7e8e3a1b5ac/certifi-2026.10.23-py3-none-any.whl"
-    sha256 "e9b54de76e530bb6cf0ccd036787103acb58fd42ba930ea8bf948ddbaa2f61d1"
+    url "https://files.pythonhosted.org/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl"
+    sha256 "7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f"
   end
 
   resource "h11" do
@@ -35,13 +35,13 @@ class Adc < Formula
   end
 
   resource "idna" do
-    url "https://files.pythonhosted.org/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl"
-    sha256 "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c"
+    url "https://files.pythonhosted.org/packages/30/a7/caf58945e4b58d65a2e1600a58874c054186ed409c4ea39de423a0862dcb/idna-3.22-py3-none-any.whl"
+    sha256 "31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4"
   end
 
   resource "setuptools" do
-    url "https://files.pythonhosted.org/packages/9d/76/f789f7a86709c6b087c5a2f52f911838cad707cc613162401badc665acfe/setuptools-82.0.1-py3-none-any.whl"
-    sha256 "a59e362652f08dcd477c78bb6e7bd9d80a7995bc73ce773050228a348ce2e5bb"
+    url "https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl"
+    sha256 "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2"
   end
 
   resource "typing_extensions" do
@@ -79,6 +79,8 @@ class Adc < Formula
     assert_match "--api-level", shell_output("#{bin}/adc provision --help")
     assert_match "--form-factor", shell_output("#{bin}/adc provision --help")
     assert_match "--full-resolution", shell_output("#{bin}/adc mirror --help")
+    assert_match "--performance-class", shell_output("#{bin}/adc run --help")
+    assert_match "--max-duration-seconds", shell_output("#{bin}/adc provision --help")
     refute_predicate bin/"adc-mcp", :exist?
   end
 end
