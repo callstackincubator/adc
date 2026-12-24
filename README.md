@@ -9,7 +9,7 @@ brew tap margelo/adc https://github.com/callstackincubator/adc.git
 brew install margelo/adc/adc
 ```
 
-For device connections, install Android Platform Tools if `adb` is missing.
+For Android connections, install Android Platform Tools if `adb` is missing.
 
 ```sh
 brew install --cask android-platform-tools
@@ -29,11 +29,28 @@ adc provision --form-factor tv --wait
 adc run --name layout --api-level 35 --width 1080 --height 1920 --dpi 400 -- adb shell wm size
 ```
 
-A standard lease can use either CPU architecture by default. Pass `--architecture arm64` or `--architecture amd64` when the app only ships native code for one CPU architecture. The lease then waits for a device on a matching server and never starts on another one.
+A standard Android lease can use either CPU architecture by default. Pass `--architecture arm64` or `--architecture amd64` when the app only ships native code for one CPU architecture. The lease then waits for a device on a matching server and never starts on another one.
 
 ```sh
 adc run --name perf --architecture arm64 -- adb shell getprop ro.product.cpu.abi
 ```
+
+### OpenHarmony phones
+
+Use ADC 0.7.0 or a build from this checkout. The examples below that pin 0.6.1 cover Android only.
+
+If `adc device-options` lists `openharmony`, put the OpenHarmony SDK's `hdc` tool on PATH. Select `--platform harmonyos` to book a fresh OpenHarmony 7.0 phone (API 26, ARM64, 720 × 1600 at 320 dpi) at the standard rate. Android remains the default.
+
+```sh
+adc run --platform harmonyos -- sh -c 'hdc -t "$HDC_TARGET" shell param get const.ohos.fullname'
+adc provision --platform harmonyos --wait
+adc connect LEASE_ID
+hdc -t SERIAL install app.hap
+adc disconnect LEASE_ID
+adc release LEASE_ID
+```
+
+Use the serial returned by `adc connect` for `SERIAL`. With `adc run`, the target is available as `HDC_TARGET` and the lease ends when the command exits. Each phone has a fixed screen and loopback-only networking. Use HDC for UI automation and screenshots. Mirroring and ADB Burst require Android.
 
 ### GPU phones
 
@@ -70,6 +87,8 @@ If the lease already has a standard ADB connection, run `adc disconnect LEASE_ID
 Use `adc connect LEASE_ID --adb-burst` to opt in without opening a mirror. Run commands against the returned serial with `ADB_SERVER_SOCKET` set to `adb_server_socket` from the command's JSON output. For a disposable lease, `adc run --adb-burst -- COMMAND` sets the socket and `ANDROID_SERIAL` for the command and releases the lease when it exits.
 
 ## GitHub Actions
+
+For OpenHarmony, put `hdc` on PATH and pass `platform: harmonyos` to the action. Use `hdc -t "$HDC_TARGET"` in the command. The following Android example uses the default platform.
 
 Give the runner access to `adb` and store your Cloud Devices API key as the `ADC_API_KEY` repository secret. Add this step to your workflow.
 
@@ -120,9 +139,9 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and create
 }
 ```
 
-The server can provision, inspect, list, connect to, and release devices, and report usage. Install Android Platform Tools on the same machine to run the `adb` command returned by `connect_device`. Release the device when finished.
+The server can provision, inspect, list, connect to, and release devices, and report usage. Install Android Platform Tools for Android or the OpenHarmony SDK for OpenHarmony. Run the command returned by `connect_device` on the same machine. Release the device when finished.
 
-Use `list_device_options` to discover the available settings. Pass `form_factor: "tv"` to `provision_device` for Android TV. Pass `api_level`, `width`, `height`, or `dpi` to customize the device.
+Use `list_device_options` to discover the available settings. Pass `platform: "harmonyos"` to `provision_device` for OpenHarmony, or `form_factor: "tv"` for Android TV. Pass `api_level`, `width`, `height`, or `dpi` to customize the device.
 
 ## Build the release archive
 

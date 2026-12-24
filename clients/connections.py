@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager, suppress
 from clients.adb import adb, adb_environment, connect_adb
 from clients.api import CloudClient, CloudError
 from clients.relay import AdbRelay
+from clients.hdc import connect_hdc, disconnect_hdc
 
 
 class StaleConnection(CloudError):
@@ -104,7 +105,9 @@ async def connect_device(client, lease_id, port=0, *, adb_burst=False):
     process = None
     try:
         async with connection_lock(path):
-            await require_active(client, lease_id)
+            lease = await require_active(client, lease_id)
+            if adb_burst and lease.get("platform") == "harmonyos":
+                raise CloudError("ADB Burst and mirroring require Android")
             state = read_connection(path)
             if state is not None:
                 try:
@@ -201,8 +204,19 @@ async def serve_connection(lease_id, port, path, token, adb_burst):
     server = None
     closing = False
     try:
-        async with AdbRelay(client, lease_id, port) as relay, adb_environment(adb_burst) as adb_env:
+        lease = await require_active(client, lease_id)
+        harmony = lease.get("platform") == "harmonyos"
+        protocol = "hdc" if harmony else "adb"
+        async with AdbRelay(client, lease_id, port, protocol=protocol) as relay, adb_environment(adb_burst) as adb_env:
+            async def attach():
+                if harmony:
+                    await connect_hdc(relay.serial)
+                else:
+                    await connect_adb(relay.serial, env=adb_env)
+
             connection = {"serial": relay.serial}
+            if harmony:
+                connection["protocol"] = "hdc"
             if adb_env is not None:
                 connection["adb_server_socket"] = adb_env["ADB_SERVER_SOCKET"]
 
@@ -224,11 +238,11 @@ async def serve_connection(lease_id, port, path, token, adb_burst):
                             if action == "disconnect":
                                 disconnect = True
                             elif stopped.is_set():
-                                raise CloudError("The ADB connection is closing")
+                                raise CloudError("The device connection is closing")
                             elif action == "connect":
-                                await connect_adb(relay.serial, env=adb_env)
+                                await attach()
                                 if stopped.is_set():
-                                    raise CloudError("The ADB connection is closing")
+                                    raise CloudError("The device connection is closing")
                             elif action != "status":
                                 raise CloudError("Unknown local connection action")
                             response = connection
@@ -250,9 +264,10 @@ async def serve_connection(lease_id, port, path, token, adb_burst):
 
             watcher = None
             try:
-                await connect_adb(relay.serial, env=adb_env)
+                await attach()
                 lease = await require_active(client, lease_id)
-                relay.publish_label(lease["name"])
+                if not harmony:
+                    relay.publish_label(lease["name"])
                 server = await asyncio.start_server(handle, "127.0.0.1", 0)
                 address = server.sockets[0].getsockname()
                 state = {"serial": relay.serial, "control_port": address[1], "token": token}
@@ -270,7 +285,9 @@ async def serve_connection(lease_id, port, path, token, adb_burst):
                 if watcher is not None:
                     watcher.cancel()
                     await asyncio.gather(watcher, return_exceptions=True)
-                if adb_env is None:
+                if harmony:
+                    await disconnect_hdc(relay.serial)
+                elif adb_env is None:
                     with suppress(CloudError, OSError):
                         await adb("disconnect", relay.serial)
     finally:

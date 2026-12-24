@@ -12,7 +12,8 @@ from clients.api import CloudClient
 
 
 class AdbRelay:
-    def __init__(self, client: CloudClient, lease_id: str, port: int = 0, *, booking_name: str | None = None):
+    def __init__(self, client: CloudClient, lease_id: str, port: int = 0, *, protocol="adb", booking_name: str | None = None):
+        self.protocol = protocol
         self.client = client
         self.lease_id = lease_id
         self.port = port
@@ -32,12 +33,16 @@ class AdbRelay:
         address = self.server.sockets[0].getsockname()
         self.port = address[1]
         try:
-            if self.booking_name is not None:
+            if self.booking_name is not None and self.protocol == "adb":
                 self.publish_label(self.booking_name)
         except BaseException:
             await self.__aexit__(None, None, None)
             raise
         return self
+
+    def instructions(self):
+        action = "hdc tconn" if self.protocol == "hdc" else "adb connect"
+        return {"serial": self.serial, "command": f"{action} {self.serial}"}
 
     def publish_label(self, name: str):
         root = Path.home()
@@ -72,7 +77,7 @@ class AdbRelay:
         try:
             if self.closing:
                 return
-            url = self.client.websocket_url(self.lease_id)
+            url = self.client.websocket_url(self.lease_id, self.protocol)
             headers = {"Authorization": f"Bearer {self.client.api_key}"}
             async with connect(url, additional_headers=headers, max_size=None, compression=None) as websocket:
                 async def upload():
@@ -82,7 +87,7 @@ class AdbRelay:
                 async def download():
                     async for chunk in websocket:
                         if not isinstance(chunk, bytes):
-                            raise ValueError("ADB relay received a non-binary frame")
+                            raise ValueError("Device relay received a non-binary frame")
                         writer.write(chunk)
                         await writer.drain()
 
@@ -98,7 +103,7 @@ class AdbRelay:
                         running.cancel()
                     await asyncio.gather(*tasks, return_exceptions=True)
         except Exception as error:
-            # Closing the TCP stream makes adb report a disconnected device.
+            # Closing the TCP stream detaches the local target.
             logger = logging.getLogger(__name__)
             logger.warning("ADB relay disconnected: %s", error)
         finally:

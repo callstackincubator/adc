@@ -14,6 +14,7 @@ CLIENT_MODULES = (
     'cli.py',
     'connections.py',
     'credentials.py',
+    'hdc.py',
     'login.py',
     'mcp_server.py',
     'relay.py',

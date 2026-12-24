@@ -102,7 +102,7 @@ class CloudClient:
 
     async def provision(
         self, name: str, purpose: str, idempotency_key: str | None = None,
-        *, api_level: int | None = None, width: int | None = None,
+        *, platform: Literal["android", "harmonyos"] | None = None, api_level: int | None = None, width: int | None = None,
         height: int | None = None, dpi: int | None = None,
         form_factor: FormFactor | None = None, architecture: Architecture | None = None,
         performance_class: Literal["standard", "gpu-accelerated"] | None = None,
@@ -113,6 +113,7 @@ class CloudClient:
             idempotency_key = str(identifier)
         body = {"name": name, "purpose": purpose, "idempotency_key": idempotency_key}
         device_options = {
+            "platform": platform,
             "form_factor": form_factor, "api_level": api_level, "width": width, "height": height, "dpi": dpi,
             "architecture": architecture, "performance_class": performance_class,
             "max_duration_seconds": max_duration_seconds,
@@ -139,7 +140,7 @@ class CloudClient:
             raise CloudError(f"Device is unavailable: {message}")
         return lease
 
-    def websocket_url(self, lease_id: str):
+    def websocket_url(self, lease_id: str, protocol: Literal["adb", "hdc"] = "adb"):
         parsed = urlsplit(self.base_url)
         scheme = "wss" if parsed.scheme == "https" else "ws"
-        return urlunsplit((scheme, parsed.netloc, f"/v2/leases/{lease_id}/adb", "", ""))
+        return urlunsplit((scheme, parsed.netloc, f"/v2/leases/{lease_id}/{protocol}", "", ""))

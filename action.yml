@@ -1,5 +1,5 @@
 name: Agent Device Cloud
-description: Provision an Android device, run a command through ADB and release it
+description: Provision an Android or OpenHarmony device, run a command and release it
 inputs:
   api-url:
     description: Optional HTTPS API origin override; otherwise uses the client's default
@@ -8,16 +8,19 @@ inputs:
     description: Account API key stored in GitHub Actions secrets
     required: true
   command:
-    description: Command to run with ANDROID_SERIAL set to the connected device
+    description: Command to run with ANDROID_SERIAL or HDC_TARGET set to the connected device
     required: true
   name:
     description: Lease name
     default: GitHub Actions
+  platform:
+    description: Choose android or harmonyos
+    default: android
   form-factor:
     description: Optional device form factor from adc device-options (phone or tv)
     required: false
   api-level:
-    description: Optional Android API level from adc device-options
+    description: Optional platform API level from adc device-options
     required: false
   width:
     description: Optional display width in pixels
@@ -51,12 +54,13 @@ runs:
       env:
         ADC_ACTION_PATH: ${{ github.action_path }}
       run: python -m pip install "$ADC_ACTION_PATH"
-    - name: Run with a fresh Android device
+    - name: Run with a fresh device
       shell: bash
       env:
         ADC_API_URL: ${{ inputs.api-url }}
         ADC_API_KEY: ${{ inputs.api-key }}
         ADC_COMMAND: ${{ inputs.command }}
+        ADC_PLATFORM: ${{ inputs.platform }}
         ADC_NAME: ${{ inputs.name }}
         ADC_FORM_FACTOR: ${{ inputs.form-factor }}
         ADC_API_LEVEL: ${{ inputs.api-level }}
@@ -68,8 +72,12 @@ runs:
         ADC_MAX_DURATION: ${{ inputs.max-duration-seconds }}
         ADC_TIMEOUT: ${{ inputs.provision-timeout-seconds }}
       run: |
-        command -v adb >/dev/null || { echo 'Install Android platform-tools before using this action.' >&2; exit 1; }
-        adc_args=(--name "$ADC_NAME" --purpose ci --performance-class="$ADC_PERFORMANCE_CLASS")
+        if [[ "$ADC_PLATFORM" == harmonyos ]]; then
+          command -v hdc >/dev/null || { echo 'Install the OpenHarmony SDK and add hdc to PATH.' >&2; exit 1; }
+        else
+          command -v adb >/dev/null || { echo 'Install Android platform-tools before using this action.' >&2; exit 1; }
+        fi
+        adc_args=(--platform="$ADC_PLATFORM" --name "$ADC_NAME" --purpose ci --performance-class="$ADC_PERFORMANCE_CLASS")
         if [[ -n "$ADC_MAX_DURATION" ]]; then
           adc_args+=(--max-duration-seconds="$ADC_MAX_DURATION")
         fi
