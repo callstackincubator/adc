@@ -13,6 +13,7 @@ from clients.connections import connect_device, disconnect_device
 from clients.credentials import CredentialError, load_credentials, remove_credentials
 from clients.login import browser_login, revoke_credentials
 from clients.relay import AdbRelay
+from clients.hdc import connect_hdc, disconnect_hdc
 
 
 def emit(value):
@@ -61,7 +62,16 @@ async def mirror_device(client, lease_id, full_resolution):
 async def run_on_device(client, args, lease, command):
     lease_id = lease["id"]
     timeout = provision_timeout(args)
-    await client.wait_active(lease, timeout)
+    active = await client.wait_active(lease, timeout)
+    if active.get("platform") == "harmonyos":
+        async with AdbRelay(client, lease_id, protocol="hdc") as relay:
+            try:
+                await connect_hdc(relay.serial)
+                environment = os.environ.copy()
+                environment.update(HDC_TARGET=relay.serial, ADC_LEASE_ID=lease_id)
+                return await run_local_command(command, environment)
+            finally:
+                await disconnect_hdc(relay.serial)
     async with AdbRelay(client, lease_id, booking_name=args.name) as relay, adb_environment(args.adb_burst) as adb_env:
         try:
             connected = await connect_adb(relay.serial, env=adb_env)
@@ -88,6 +98,12 @@ async def provision(client, args):
         "form_factor": args.form_factor, "api_level": args.api_level, "architecture": args.architecture,
         "width": args.width, "height": args.height, "dpi": args.dpi,
     }
+    if args.platform == "harmonyos":
+        if args.performance_class != "standard" or getattr(args, "adb_burst", False):
+            raise CloudError("OpenHarmony requires standard performance and HDC")
+        settings["platform"] = args.platform
+        if args.name == "Android device":
+            args.name = "OpenHarmony phone"
     duration = args.max_duration_seconds
     if duration is not None and duration <= 0:
         raise CloudError("--max-duration-seconds must be positive")
@@ -118,6 +134,9 @@ async def provision(client, args):
         lease = await request
         await client.release(lease["id"])
         raise
+    if args.platform != lease.get("platform", "android"):
+        await client.release(lease["id"])
+        raise CloudError("ADC returned a different platform")
     if args.performance_class == GPU_CLASS and lease.get("performance_class") != GPU_CLASS:
         await client.release(lease["id"])
         raise CloudError("ADC returned a different performance class. Released the lease.")
@@ -214,7 +233,7 @@ async def execute(args):
 
 
 def parser():
-    root = argparse.ArgumentParser(description="On-demand Android devices")
+    root = argparse.ArgumentParser(description="On-demand Android and OpenHarmony devices")
     sub = root.add_subparsers(dest="action", required=True)
     login = sub.add_parser("login", help="Sign in through your browser and save the CLI login")
     login.add_argument("--switch", action="store_true", help="Choose an account through your browser")
@@ -225,6 +244,7 @@ def parser():
     run = sub.add_parser("run", help="Acquire, connect, run a command and release")
     run.add_argument("--adb-burst", action="store_true", help="Use a dedicated local ADB server with Burst mode")
     for item in [provision, run]:
+        item.add_argument("--platform", choices=["android", "harmonyos"], default="android")
         item.add_argument("--name", default="Android device")
         item.add_argument("--purpose", choices=["development", "ci"], default="ci")
         item.add_argument("--timeout", type=int, help="Provisioning wait in seconds (standard 600, GPU 1800)")
@@ -233,7 +253,7 @@ def parser():
         item.add_argument("--max-duration-seconds", type=int,
                           help="Optional lease limit including queue and startup (no expiry by default)")
         item.add_argument("--form-factor", choices=["phone", "tv"], help="Device form factor from adc device-options")
-        item.add_argument("--api-level", type=int, help="Android API level from adc device-options")
+        item.add_argument("--api-level", type=int, help="API level from adc device-options")
         item.add_argument("--width", type=int, help="Display width in pixels")
         item.add_argument("--height", type=int, help="Display height in pixels")
         item.add_argument("--dpi", type=int, help="Display density in DPI")
@@ -247,7 +267,7 @@ def parser():
         item = sub.add_parser(name)
         item.add_argument("lease_id")
         if name == "connect":
-            item.add_argument("--port", type=int, default=0, help="Local ADB port; chooses an available port by default")
+            item.add_argument("--port", type=int, default=0, help="Local ADB or HDC port (automatically assigned by default)")
             item.add_argument("--adb-burst", action="store_true", help="Use a dedicated local ADB server with Burst mode")
     sub.add_parser("leases")
     sub.add_parser("device-options", help="List device options, performance classes and GPU pricing")

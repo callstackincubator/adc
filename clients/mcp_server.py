@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
 
@@ -26,7 +27,7 @@ async def lifespan(_):
             await disconnect(lease_id)
 
 
-server = MCPServer("Agent Device Cloud", instructions="Provision private Android devices. Release each lease when finished. Devices are erased between tenants. connect_device establishes a local ADB tunnel for an active lease.", lifespan=lifespan)
+server = MCPServer("Agent Device Cloud", instructions="Provision private Android and OpenHarmony devices. Release each lease when finished. Devices are erased between tenants. connect_device establishes a local ADB or HDC tunnel for an active lease.", lifespan=lifespan)
 
 
 async def call(method: str, path: str, body=None):
@@ -43,12 +44,13 @@ async def provision_device(
     api_level: int | None = None, width: int | None = None,
     height: int | None = None, dpi: int | None = None,
     form_factor: FormFactor | None = None,
+    platform: Literal["android", "harmonyos"] = "android",
 ) -> dict:
     """Request a device with optional form factor, API level, width and height in pixels, and DPI. See list_device_options for defaults and limits. Poll get_device until active."""
     client = CloudClient.from_env()
     try:
         return await client.provision(
-            name, purpose, form_factor=form_factor, api_level=api_level, width=width, height=height, dpi=dpi,
+            name, purpose, platform=platform, form_factor=form_factor, api_level=api_level, width=width, height=height, dpi=dpi,
         )
     finally:
         await client.close()
@@ -56,7 +58,7 @@ async def provision_device(
 
 @server.tool()
 async def list_device_options() -> dict:
-    """List available device form factors, Android versions, display limits and defaults."""
+    """List available device form factors, OpenHarmony availability, Android versions, display limits and defaults."""
     return await call("GET", "/v1/device-options")
 
 
@@ -74,29 +76,30 @@ async def list_devices() -> dict:
 
 @server.tool()
 async def release_device(lease_id: str) -> dict:
-    """End a lease and erase its Android data before pool reuse."""
+    """End a lease and dispose of its data."""
     await disconnect(lease_id)
     return await call("DELETE", f"/v2/leases/{lease_id}")
 
 
 @server.tool()
 async def connect_device(lease_id: str) -> dict:
-    """Start a localhost-only ADB bridge on this MCP server's machine. Run the returned adb command locally."""
+    """Start a localhost-only ADB or HDC bridge on this MCP server's machine. Run the returned command locally."""
     if lease_id in connections:
         _, relay = connections[lease_id]
-        return {"serial": relay.serial, "command": f"adb connect {relay.serial}"}
+        return relay.instructions()
     client = CloudClient.from_env()
     try:
         lease = await client.request("GET", f"/v2/leases/{lease_id}")
         if lease["status"] != "active":
             raise ValueError("The device must be active before connecting")
-        relay = AdbRelay(client, lease_id, booking_name=lease["name"])
+        protocol = "hdc" if lease.get("platform") == "harmonyos" else "adb"
+        relay = AdbRelay(client, lease_id, protocol=protocol, booking_name=lease["name"])
         await relay.__aenter__()
     except BaseException:
         await client.close()
         raise
     connections[lease_id] = (client, relay)
-    return {"serial": relay.serial, "command": f"adb connect {relay.serial}"}
+    return relay.instructions()
 
 
 @server.tool()
