@@ -73,14 +73,24 @@ class BookingTests(unittest.IsolatedAsyncioTestCase):
         fields = set(body)
         self.assertEqual(fields, {"name", "purpose", "idempotency_key"})
 
+    async def test_free_offer_books_at_zero(self):
+        self.offers = [OFFER | {"micro_usd_per_minute": 0}]
+        args = self.parser.parse_args(["provision", *GPU])
+        await cli.execute(args)
+        _, post = self.requests
+        body = json.loads(post.content)
+        self.assertEqual(body["expected_rate_micro_usd_per_minute"], 0)
+        self.assertIn("$0.000000", self.stderr.getvalue())
+
     async def test_missing_or_unpriced_offer_does_not_book(self):
         args = self.parser.parse_args(["provision", *GPU])
-        for offers in ([], [OFFER, OFFER], [OFFER | {"micro_usd_per_minute": None}]):
+        unpriced = [[OFFER | {"micro_usd_per_minute": rate}] for rate in (None, -1, False, "0")]
+        for offers in ([], [OFFER, OFFER], *unpriced):
             self.offers = offers
             with self.assertRaises(CloudError):
                 await cli.provision(self.client, args)
         methods = [r.method for r in self.requests]
-        self.assertEqual(methods, ["GET"] * 3)
+        self.assertEqual(methods, ["GET"] * 6)
 
     async def test_bad_profile_or_deadline_does_not_book(self):
         for option in (["--architecture", "amd64"], ["--form-factor", "tv"],
