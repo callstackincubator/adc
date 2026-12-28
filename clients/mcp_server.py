@@ -27,7 +27,7 @@ async def lifespan(_):
             await disconnect(lease_id)
 
 
-server = MCPServer("Agent Device Cloud", instructions="Provision private Android and OpenHarmony devices. Release each lease when finished. Devices are erased between tenants. connect_device establishes a local ADB or HDC tunnel for an active lease.", lifespan=lifespan)
+server = MCPServer("Agent Device Cloud", instructions="Provision private Android, OpenHarmony and Huawei HarmonyOS NEXT devices. Release each lease when finished. Devices are erased between tenants. connect_device establishes a local ADB or HDC tunnel for an active lease.", lifespan=lifespan)
 
 
 async def call(method: str, path: str, body=None):
@@ -46,7 +46,7 @@ async def provision_device(
     form_factor: FormFactor | None = None,
     platform: Literal["android", "harmonyos"] = "android",
 ) -> dict:
-    """Request a device with optional form factor, API level, width and height in pixels, and DPI. See list_device_options for defaults and limits. Poll get_device until active."""
+    """Request a device with optional form factor, API level, width and height in pixels, and DPI. For harmonyos choose API 22 for Huawei NEXT or 26 for OpenHarmony (default). See list_device_options for defaults and limits. Poll get_device until active."""
     client = CloudClient.from_env()
     try:
         return await client.provision(
@@ -58,7 +58,7 @@ async def provision_device(
 
 @server.tool()
 async def list_device_options() -> dict:
-    """List available device form factors, OpenHarmony availability, Android versions, display limits and defaults."""
+    """List available device form factors, OpenHarmony and Huawei HarmonyOS NEXT availability, Android versions, display limits and defaults."""
     return await call("GET", "/v1/device-options")
 
 

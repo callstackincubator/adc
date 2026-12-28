@@ -1,5 +1,5 @@
 name: Agent Device Cloud
-description: Provision an Android or OpenHarmony device, run a command and release it
+description: Provision an Android, OpenHarmony or Huawei HarmonyOS NEXT device, run a command and release it
 inputs:
   api-url:
     description: Optional HTTPS API origin override; otherwise uses the client's default
@@ -20,7 +20,7 @@ inputs:
     description: Optional device form factor from adc device-options (phone or tv)
     required: false
   api-level:
-    description: Optional platform API level from adc device-options
+    description: Optional API level from adc device-options (Huawei HarmonyOS NEXT 22, OpenHarmony 26)
     required: false
   width:
     description: Optional display width in pixels

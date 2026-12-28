@@ -35,7 +35,7 @@ async def connect_hdc(serial):
                     return
                 await asyncio.sleep(0.25)
     except TimeoutError as error:
-        raise CloudError("OpenHarmony did not register the leased HDC target") from error
+        raise CloudError("HDC did not register the leased HDC target") from error
 
 
 async def disconnect_hdc(serial):

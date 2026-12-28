@@ -100,10 +100,12 @@ async def provision(client, args):
     }
     if args.platform == "harmonyos":
         if args.performance_class != "standard" or getattr(args, "adb_burst", False):
-            raise CloudError("OpenHarmony requires standard performance and HDC")
+            raise CloudError("HarmonyOS requires standard performance and HDC")
+        if args.api_level not in (None, 22, 26):
+            raise CloudError("HarmonyOS requires API 22 (Huawei NEXT) or 26 (OpenHarmony)")
         settings["platform"] = args.platform
         if args.name == "Android device":
-            args.name = "OpenHarmony phone"
+            args.name = "Huawei HarmonyOS NEXT phone" if args.api_level == 22 else "OpenHarmony phone"
     duration = args.max_duration_seconds
     if duration is not None and duration <= 0:
         raise CloudError("--max-duration-seconds must be positive")
@@ -137,6 +139,12 @@ async def provision(client, args):
     if args.platform != lease.get("platform", "android"):
         await client.release(lease["id"])
         raise CloudError("ADC returned a different platform")
+    if args.platform == "harmonyos":
+        expected = 22 if args.api_level == 22 else 26
+        version = "6.0" if expected == 22 else "7.0"
+        if lease.get("api_level") != expected or lease.get("os_version") != version:
+            await client.release(lease["id"])
+            raise CloudError("ADC returned a different HarmonyOS image. Released the lease.")
     if args.performance_class == GPU_CLASS and lease.get("performance_class") != GPU_CLASS:
         await client.release(lease["id"])
         raise CloudError("ADC returned a different performance class. Released the lease.")
@@ -233,7 +241,7 @@ async def execute(args):
 
 
 def parser():
-    root = argparse.ArgumentParser(description="On-demand Android and OpenHarmony devices")
+    root = argparse.ArgumentParser(description="On-demand Android, OpenHarmony and Huawei HarmonyOS NEXT devices")
     sub = root.add_subparsers(dest="action", required=True)
     login = sub.add_parser("login", help="Sign in through your browser and save the CLI login")
     login.add_argument("--switch", action="store_true", help="Choose an account through your browser")
@@ -253,7 +261,7 @@ def parser():
         item.add_argument("--max-duration-seconds", type=int,
                           help="Optional lease limit including queue and startup (no expiry by default)")
         item.add_argument("--form-factor", choices=["phone", "tv"], help="Device form factor from adc device-options")
-        item.add_argument("--api-level", type=int, help="API level from adc device-options")
+        item.add_argument("--api-level", type=int, help="API level from adc device-options (HarmonyOS NEXT 22, OpenHarmony 26)")
         item.add_argument("--width", type=int, help="Display width in pixels")
         item.add_argument("--height", type=int, help="Display height in pixels")
         item.add_argument("--dpi", type=int, help="Display density in DPI")

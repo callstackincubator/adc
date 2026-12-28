@@ -35,9 +35,14 @@ A standard Android lease can use either CPU architecture by default. Pass `--arc
 adc run --name perf --architecture arm64 -- adb shell getprop ro.product.cpu.abi
 ```
 
-### OpenHarmony phones
+### OpenHarmony and Huawei HarmonyOS NEXT phones
 
-Use ADC 0.7.0 or a build from this checkout. The examples below that pin 0.6.1 cover Android only.
+Use ADC 0.7.1 or later for Huawei HarmonyOS NEXT. If `adc device-options` lists `harmonyos_next`, select the Huawei ARM64 6.0 image with `--platform harmonyos --api-level 22`. Use `api-level: '22'` in the action or `api_level: 22` in MCP. This image runs HAPs over HDC with loopback-only networking. Network services, accounts and hardware capabilities are outside its scope.
+
+```sh
+adc run --platform harmonyos --api-level 22 -- sh -c 'hdc -t "$HDC_TARGET" shell param get const.product.software.version'
+```
+
 
 If `adc device-options` lists `openharmony`, put the OpenHarmony SDK's `hdc` tool on PATH. Select `--platform harmonyos` to book a fresh OpenHarmony 7.0 phone (API 26, ARM64, 720 × 1600 at 320 dpi) at the standard rate. Android remains the default.
 
@@ -93,7 +98,7 @@ For OpenHarmony, put `hdc` on PATH and pass `platform: harmonyos` to the action.
 Give the runner access to `adb` and store your Cloud Devices API key as the `ADC_API_KEY` repository secret. Add this step to your workflow.
 
 ```yaml
-- uses: callstackincubator/adc@v0.6.1
+- uses: callstackincubator/adc@v0.7.1
   with:
     api-key: ${{ secrets.ADC_API_KEY }}
     api-level: '35'
@@ -108,7 +113,7 @@ The action uses the same CLI and releases the device when the command exits. Set
 To run on a GPU phone, select the performance class explicitly. Set `max-duration-seconds` only if you want an expiry. Use `provision-timeout-seconds` for the wait.
 
 ```yaml
-- uses: callstackincubator/adc@v0.6.1
+- uses: callstackincubator/adc@v0.7.1
   with:
     api-key: ${{ secrets.ADC_API_KEY }}
     performance-class: gpu-accelerated
@@ -128,7 +133,7 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and create
         "--python",
         "3.12",
         "--from",
-        "agent-device-cloud-cli[mcp] @ git+https://github.com/callstackincubator/adc.git@v0.6.1",
+        "agent-device-cloud-cli[mcp] @ git+https://github.com/callstackincubator/adc.git@v0.7.1",
         "adc-mcp"
       ],
       "env": {
