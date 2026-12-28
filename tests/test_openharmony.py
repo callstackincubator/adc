@@ -11,7 +11,7 @@ from clients.relay import AdbRelay
 class OpenHarmonyClient(IsolatedAsyncioTestCase):
     async def test_hdc_run_scopes_and_disconnects_on_error(self):
         client = AsyncMock()
-        lease = {"id": "l", "platform": "harmonyos", "status": "active"}
+        lease = {"id": "l", "platform": "harmonyos", "status": "active", "api_level": 26, "os_version": "7.0"}
         client.provision.return_value = lease
         client.wait_active.return_value = lease
         parser = cli.parser()
@@ -28,6 +28,21 @@ class OpenHarmonyClient(IsolatedAsyncioTestCase):
         connect.assert_awaited_once_with(target)
         disconnect.assert_awaited_once_with(target)
         client.release.assert_awaited_once_with("l")
+
+    async def test_explicit_huawei_image_and_wrong_profile_release(self):
+        client = AsyncMock()
+        parser = cli.parser()
+        args = parser.parse_args(["provision", "--platform", "harmonyos", "--api-level", "22"])
+        lease = {"id": "test", "platform": "harmonyos", "api_level": 22, "os_version": "6.0"}
+        client.provision.return_value = lease
+        result = await cli.provision(client, args)
+        self.assertEqual(result, lease)
+        self.assertEqual(client.provision.await_args.kwargs["api_level"], 22)
+        self.assertEqual(client.provision.await_args.args[0], "Huawei HarmonyOS NEXT phone")
+        client.provision.return_value = {**lease, "api_level": 26, "os_version": "7.0"}
+        with self.assertRaisesRegex(CloudError, "different HarmonyOS image"):
+            await cli.provision(client, args)
+        client.release.assert_awaited_once_with("test")
 
     async def test_hdc_checks_assigned_serial(self):
         with patch("clients.hdc.hdc", side_effect=["", "other", "127.0.0.1:42"]) as hdc:

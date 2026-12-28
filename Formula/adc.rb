@@ -3,9 +3,9 @@ class Adc < Formula
 
   desc "CLI for Margelo Cloud Devices"
   homepage "https://platform.callstack.com"
-  url "https://github.com/callstackincubator/adc/releases/download/v0.6.1/agent-device-cloud-cli-0.6.1.tar.gz"
-  sha256 "e39cf60a8f30497072488714b15a4bbb0b75b87ec481eeb5588ce0557b02d754"
-  version "0.6.1"
+  url "https://github.com/callstackincubator/adc/releases/download/v0.7.1/agent-device-cloud-cli-0.7.1.tar.gz"
+  sha256 "d276275105a6e11eeea8fbed3d59a0d20f8766d8273a6cff95e5d8915aa47934"
+  version "0.7.1"
 
   depends_on "python@3.14"
 
@@ -73,7 +73,7 @@ class Adc < Formula
   end
 
   test do
-    assert_match "On-demand Android devices", shell_output("#{bin}/adc --help")
+    assert_match "Huawei HarmonyOS NEXT", shell_output("#{bin}/adc --help")
     assert_match "--switch", shell_output("#{bin}/adc login --help")
     assert_match "device-options", shell_output("#{bin}/adc --help")
     assert_match "--api-level", shell_output("#{bin}/adc provision --help")
