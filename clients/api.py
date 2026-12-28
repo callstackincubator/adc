@@ -96,7 +96,8 @@ class CloudClient:
         if offer.get("form_factor") != "phone":
             raise CloudError("Expected a GPU phone in adc device-options")
         rate = offer.get("micro_usd_per_minute")
-        if type(rate) is not int or rate <= 0:
+        # Zero is a price: an organization can have GPU phones for free.
+        if type(rate) is not int or rate < 0:
             raise CloudError("GPU pricing is unavailable. Try again before booking.")
         return offer
 
