@@ -3,9 +3,9 @@ class Adc < Formula
 
   desc "CLI for Margelo Cloud Devices"
   homepage "https://platform.callstack.com"
-  url "https://github.com/callstackincubator/adc/releases/download/v0.7.2/agent-device-cloud-cli-0.7.2.tar.gz"
-  sha256 "4fd5c5f18ea8fe4ffae7330cc56b4a3697567682e3817052cff177c415ec2387"
-  version "0.7.2"
+  url "https://github.com/callstackincubator/adc/releases/download/v0.7.3/agent-device-cloud-cli-0.7.3.tar.gz"
+  sha256 "e229079e776c1c5221efab49f10796e2932f799a808045b3c8e07c4ecce3d686"
+  version "0.7.3"
 
   depends_on "python@3.14"
 
