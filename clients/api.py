@@ -152,6 +152,8 @@ class CloudClient:
         while True:
             try:
                 lease = await self.request("GET", f"/v2/leases/{lease_id}")
+                if not isinstance(lease, dict) or "status" not in lease:
+                    raise ValueError("The API returned no lease")
             except Exception as error:
                 if not is_temporary(error):
                     raise
@@ -171,12 +173,13 @@ class CloudClient:
                 return lease
 
     async def wait_active(self, lease: dict, timeout_seconds: float = 600):
-        deadline = time.monotonic() + timeout_seconds
-        while lease["status"] == "queued":
-            if time.monotonic() >= deadline:
-                raise CloudError("Device provisioning timed out; inspect the lease and infrastructure events")
-            await asyncio.sleep(1)
-            lease = await self.read_lease(lease["id"], deadline - time.monotonic())
+        try:
+            async with asyncio.timeout(timeout_seconds):
+                while lease["status"] == "queued":
+                    await asyncio.sleep(1)
+                    lease = await self.read_lease(lease["id"], timeout_seconds)
+        except TimeoutError as error:
+            raise CloudError("Device provisioning timed out; inspect the lease and infrastructure events") from error
         if lease["status"] != "active":
             message = lease.get("error") or lease.get("failure_reason") or lease["status"]
             raise CloudError(f"Device is unavailable: {message}")

@@ -180,13 +180,13 @@ async def disconnect_device(client, lease_id):
             await asyncio.sleep(0.05)
 
 
-async def watch_lease(client, lease_id, stopped, reattach):
+async def watch_lease(client, lease_id, stopped, online):
     try:
         while True:
             lease = await client.read_lease(lease_id, OFFLINE_LIMIT_SECONDS)
             if lease["status"] != "active":
                 return
-            await reattach()
+            online.set()
             await asyncio.sleep(1)
     except Exception as error:
         logger = logging.getLogger(__name__)
@@ -220,12 +220,17 @@ async def serve_connection(lease_id, port, path, token, adb_burst):
                 else:
                     await connect_adb(relay.serial, env=adb_env)
 
+            online = asyncio.Event()
+
             async def reattach():
                 # adb reconnects to the same serial by itself, but hdc leaves a dropped target offline.
-                if harmony and not relay.tasks:
-                    # The next lease check tries again.
-                    with suppress(CloudError, OSError):
-                        await attach()
+                # Try after each successful lease check, because the network is back then.
+                while True:
+                    await online.wait()
+                    online.clear()
+                    if not relay.tasks:
+                        with suppress(CloudError, OSError):
+                            await attach()
 
             connection = {"serial": relay.serial}
             if harmony:
@@ -275,7 +280,7 @@ async def serve_connection(lease_id, port, path, token, adb_burst):
                         await writer.wait_closed()
                     handlers.discard(task)
 
-            watcher = None
+            watchers = []
             try:
                 await attach()
                 lease = await require_active(client, lease_id)
@@ -290,14 +295,16 @@ async def serve_connection(lease_id, port, path, token, adb_burst):
                 with os.fdopen(descriptor, "w") as output:
                     output.write(rendered)
                 temporary.replace(path)
-                monitoring = watch_lease(client, lease_id, stopped, reattach)
-                watcher = asyncio.create_task(monitoring)
+                monitoring = watch_lease(client, lease_id, stopped, online)
+                watchers.append(asyncio.create_task(monitoring))
+                if harmony:
+                    watchers.append(asyncio.create_task(reattach()))
                 await stopped.wait()
             finally:
                 stopped.set()
-                if watcher is not None:
+                for watcher in watchers:
                     watcher.cancel()
-                    await asyncio.gather(watcher, return_exceptions=True)
+                await asyncio.gather(*watchers, return_exceptions=True)
                 if harmony:
                     await disconnect_hdc(relay.serial)
                 elif adb_env is None:

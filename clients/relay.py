@@ -82,10 +82,6 @@ class AdbRelay:
             url = self.client.websocket_url(self.lease_id, self.protocol)
             headers = {"Authorization": f"Bearer {self.client.api_key}"}
             async with connect(url, additional_headers=headers, max_size=None, compression=None) as websocket:
-                if self.failing:
-                    self.failing = False
-                    logger.warning("ADB relay reconnected")
-
                 async def upload():
                     while chunk := await reader.read(65536):
                         await websocket.send(chunk)
@@ -94,6 +90,9 @@ class AdbRelay:
                     async for chunk in websocket:
                         if not isinstance(chunk, bytes):
                             raise ValueError("Device relay received a non-binary frame")
+                        if self.failing:
+                            self.failing = False
+                            logger.warning("ADB relay reconnected")
                         writer.write(chunk)
                         await writer.drain()
 
@@ -103,7 +102,11 @@ class AdbRelay:
                 download_task = asyncio.create_task(download_coroutine)
                 tasks = [upload_task, download_task]
                 try:
-                    await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                    finished, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                    for ended in finished:
+                        ended.result()
+                    if upload_task not in finished:
+                        raise ConnectionError("the service closed the connection")
                 finally:
                     for running in tasks:
                         running.cancel()
