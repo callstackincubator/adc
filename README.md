@@ -100,7 +100,7 @@ For OpenHarmony, put `hdc` on PATH and pass `platform: harmonyos` to the action.
 Give the runner access to `adb` and store your Cloud Devices API key as the `ADC_API_KEY` repository secret. Add this step to your workflow.
 
 ```yaml
-- uses: callstackincubator/adc@v0.7.2
+- uses: callstackincubator/adc@v0.7.3
   with:
     api-key: ${{ secrets.ADC_API_KEY }}
     api-level: '35'
@@ -115,7 +115,7 @@ The action uses the same CLI and releases the device when the command exits. Set
 To run on a GPU phone, select the performance class explicitly. Set `max-duration-seconds` only if you want an expiry. Use `provision-timeout-seconds` for the wait.
 
 ```yaml
-- uses: callstackincubator/adc@v0.7.2
+- uses: callstackincubator/adc@v0.7.3
   with:
     api-key: ${{ secrets.ADC_API_KEY }}
     performance-class: gpu-accelerated
@@ -135,7 +135,7 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and create
         "--python",
         "3.12",
         "--from",
-        "agent-device-cloud-cli[mcp] @ git+https://github.com/callstackincubator/adc.git@v0.7.2",
+        "agent-device-cloud-cli[mcp] @ git+https://github.com/callstackincubator/adc.git@v0.7.3",
         "adc-mcp"
       ],
       "env": {
