@@ -18,6 +18,11 @@ from clients.relay import AdbRelay
 from clients.hdc import connect_hdc, disconnect_hdc
 
 
+# Give up after the API couldn't be reached for this long. time.monotonic() stands still while the computer
+# sleeps, so a closed laptop doesn't use up this time.
+OFFLINE_LIMIT_SECONDS = 3600
+
+
 class StaleConnection(CloudError):
     pass
 
@@ -175,12 +180,13 @@ async def disconnect_device(client, lease_id):
             await asyncio.sleep(0.05)
 
 
-async def watch_lease(client, lease_id, stopped):
+async def watch_lease(client, lease_id, stopped, reattach):
     try:
         while True:
-            lease = await client.request("GET", f"/v2/leases/{lease_id}")
+            lease = await client.read_lease(lease_id, OFFLINE_LIMIT_SECONDS)
             if lease["status"] != "active":
                 return
+            await reattach()
             await asyncio.sleep(1)
     except Exception as error:
         logger = logging.getLogger(__name__)
@@ -213,6 +219,13 @@ async def serve_connection(lease_id, port, path, token, adb_burst):
                     await connect_hdc(relay.serial)
                 else:
                     await connect_adb(relay.serial, env=adb_env)
+
+            async def reattach():
+                # adb reconnects to the same serial by itself, but hdc leaves a dropped target offline.
+                if harmony and not relay.tasks:
+                    # The next lease check tries again.
+                    with suppress(CloudError, OSError):
+                        await attach()
 
             connection = {"serial": relay.serial}
             if harmony:
@@ -277,7 +290,7 @@ async def serve_connection(lease_id, port, path, token, adb_burst):
                 with os.fdopen(descriptor, "w") as output:
                     output.write(rendered)
                 temporary.replace(path)
-                monitoring = watch_lease(client, lease_id, stopped)
+                monitoring = watch_lease(client, lease_id, stopped, reattach)
                 watcher = asyncio.create_task(monitoring)
                 await stopped.wait()
             finally:
@@ -314,6 +327,7 @@ def main():
     parser.add_argument("--adb-burst", action="store_true")
     args = parser.parse_args()
     token = os.environ.pop("ADC_CONNECTION_TOKEN")
+    logging.basicConfig(format="%(asctime)s %(message)s")
 
     async def run():
         loop = asyncio.get_running_loop()

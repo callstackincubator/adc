@@ -21,6 +21,7 @@ class AdbRelay:
         self.label_path: Path | None = None
         self.server = None
         self.closing = False
+        self.failing = False
         self.tasks: set[asyncio.Task] = set()
 
     @property
@@ -72,6 +73,7 @@ class AdbRelay:
             await self.server.wait_closed()
 
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+        logger = logging.getLogger(__name__)
         task = asyncio.current_task()
         self.tasks.add(task)
         try:
@@ -80,6 +82,10 @@ class AdbRelay:
             url = self.client.websocket_url(self.lease_id, self.protocol)
             headers = {"Authorization": f"Bearer {self.client.api_key}"}
             async with connect(url, additional_headers=headers, max_size=None, compression=None) as websocket:
+                if self.failing:
+                    self.failing = False
+                    logger.warning("ADB relay reconnected")
+
                 async def upload():
                     while chunk := await reader.read(65536):
                         await websocket.send(chunk)
@@ -103,9 +109,12 @@ class AdbRelay:
                         running.cancel()
                     await asyncio.gather(*tasks, return_exceptions=True)
         except Exception as error:
-            # Closing the TCP stream detaches the local target.
-            logger = logging.getLogger(__name__)
-            logger.warning("ADB relay disconnected: %s", error)
+            # Closing the TCP stream detaches the local target. adb then reconnects at once, for as long as the
+            # network is away, so log only the first failure and slow it down.
+            if not self.failing:
+                self.failing = True
+                logger.warning("ADB relay disconnected, retrying: %s", error)
+            await asyncio.sleep(1)
         finally:
             writer.close()
             with suppress(OSError):

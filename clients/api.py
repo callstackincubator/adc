@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import os
 import time
 import uuid
@@ -14,10 +15,25 @@ DEFAULT_API_URL = "https://api.agentdevicecloud.xyz"
 FormFactor = Literal["phone", "tv"]
 Architecture = Literal["arm64", "amd64"]
 GPU_CLASS = "gpu-accelerated"
+FIRST_RETRY_SECONDS = 1
+MAX_RETRY_SECONDS = 10
 
 
 class CloudError(RuntimeError):
     pass
+
+
+class ApiError(CloudError):
+    def __init__(self, status: int, detail):
+        super().__init__(f"API {status}: {detail}")
+        self.status = status
+
+
+def is_temporary(error: Exception) -> bool:
+    if isinstance(error, ApiError):
+        return error.status >= 500 or error.status in {408, 429}
+    # No answer at all, or one that isn't JSON and so didn't come from the API.
+    return isinstance(error, (httpx.HTTPError, OSError, ValueError))
 
 
 def normalize_api_url(value: str, setting="ADC_API_URL") -> str:
@@ -77,11 +93,11 @@ class CloudClient:
             try:
                 payload = response.json()
                 detail = payload.get("detail", payload)
-            except ValueError:
+            except (ValueError, AttributeError):
                 detail = response.reason_phrase
             if response.status_code == 401 and self.saved_login:
                 detail = f"{detail}\nRun adc login --switch to reconnect or choose another account."
-            raise CloudError(f"API {response.status_code}: {detail}")
+            raise ApiError(response.status_code, detail)
         return response.json()
 
     async def gpu_offer(self):
@@ -128,14 +144,39 @@ class CloudClient:
     async def release(self, lease_id: str):
         return await self.request("DELETE", f"/v2/leases/{lease_id}")
 
+    async def read_lease(self, lease_id: str, patience_seconds: float):
+        """Get a lease, and keep asking for up to patience_seconds while the API can't be reached."""
+        logger = logging.getLogger(__name__)
+        failing_since = None
+        delay = FIRST_RETRY_SECONDS
+        while True:
+            try:
+                lease = await self.request("GET", f"/v2/leases/{lease_id}")
+            except Exception as error:
+                if not is_temporary(error):
+                    raise
+                now = time.monotonic()
+                if failing_since is None:
+                    failing_since = now
+                    logger.warning("Lease check failed, retrying: %r", error)
+                elapsed = now - failing_since
+                remaining = patience_seconds - elapsed
+                if remaining <= 0:
+                    raise CloudError(f"Lease check still failing after {elapsed:.0f} seconds: {error!r}") from error
+                await asyncio.sleep(min(delay, remaining))
+                delay = min(delay * 2, MAX_RETRY_SECONDS)
+            else:
+                if failing_since is not None:
+                    logger.warning("Lease check recovered after %.0f seconds", time.monotonic() - failing_since)
+                return lease
+
     async def wait_active(self, lease: dict, timeout_seconds: float = 600):
         deadline = time.monotonic() + timeout_seconds
         while lease["status"] == "queued":
             if time.monotonic() >= deadline:
                 raise CloudError("Device provisioning timed out; inspect the lease and infrastructure events")
             await asyncio.sleep(1)
-            lease_id = lease["id"]
-            lease = await self.request("GET", f"/v2/leases/{lease_id}")
+            lease = await self.read_lease(lease["id"], deadline - time.monotonic())
         if lease["status"] != "active":
             message = lease.get("error") or lease.get("failure_reason") or lease["status"]
             raise CloudError(f"Device is unavailable: {message}")

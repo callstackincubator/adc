@@ -21,6 +21,8 @@ Run `adc login` for a Platform-connected workspace, or set `ADC_API_KEY` to a Cl
 adc run --name smoke -- adb shell getprop sys.boot_completed
 ```
 
+Use `adc connect LEASE_ID` to keep a leased device attached between commands. After a network problem it comes back with the same serial. Commands that were running then fail, and `adb forward` and `adb reverse` rules have to be set again. The connection closes when the lease ends or after an hour without network.
+
 Use `adc device-options` to list available form factors, Android API levels, display limits, and defaults. `adc provision` and `adc run` accept `--form-factor`, `--api-level`, `--width`, `--height`, and `--dpi`.
 
 ```sh
